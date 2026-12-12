@@ -3713,13 +3713,18 @@
         }
 
         const submitBtn = document.getElementById("auth-submit-btn");
+        const btnText = submitBtn.textContent;
         submitBtn.disabled = true;
+        submitBtn.textContent = "正在连接星空…";
         try {
+          const ctrl = new AbortController();
+          const timer = setTimeout(() => ctrl.abort(), 20000);
           const resp = await fetch(`${API_BASE}/api/${authMode === "register" ? "register" : "login"}`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(authMode === "register" ? { name, password, invite } : { name, password })
-          });
+            body: JSON.stringify(authMode === "register" ? { name, password, invite } : { name, password }),
+            signal: ctrl.signal
+          }).finally(() => clearTimeout(timer));
           const data = await resp.json().catch(() => ({}));
           if (!resp.ok || !data.token) {
             showAuthError(data.error || "服务器开小差了，请稍后再试");
@@ -3740,9 +3745,10 @@
           if (!bgmPlaying) startBGM();
           playTreeIntroTransition(name, `🌟 欢迎你，${name}！快去点亮属于你的星光吧`);
         } catch (err) {
-          showAuthError("网络连接失败，请检查网络后重试");
+          showAuthError("连接服务器超时，网络有点慢，请再点一次确认登记");
         } finally {
           submitBtn.disabled = false;
+          submitBtn.textContent = btnText;
         }
       });
 
