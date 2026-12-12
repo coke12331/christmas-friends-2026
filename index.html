@@ -1348,6 +1348,18 @@
           />
         </div>
 
+        <div id="auth-invite-wrap">
+          <label for="auth-invite" class="field-label">邀请码</label>
+          <input
+            id="auth-invite"
+            type="text"
+            maxlength="32"
+            autocomplete="off"
+            placeholder="向柳政宇要的邀请码"
+            class="field rounded-xl px-4 py-3"
+          />
+        </div>
+
         <p id="auth-error" class="hidden text-xs text-ember-100 bg-ember-400/10 border border-ember-300/30 rounded-xl px-3.5 py-2.5 leading-relaxed"></p>
 
         <button id="auth-submit-btn" type="submit" class="jelly-btn btn-gold w-full rounded-xl py-3.5 text-sm">
@@ -1830,6 +1842,8 @@
       // ============================================================
       const DB_KEY = "lzy_starlight_db_v3";
       const DEVICE_USER_KEY = "lzy_starlight_device_user_v3";
+      const TOKEN_KEY = "lzy_starlight_token_v1";
+      const API_BASE = "https://christmas-api.groenecandell239.workers.dev";
       const CURRENT_YEAR = String(new Date().getFullYear());
 
       const STAR_PALETTE = [
@@ -1919,9 +1933,64 @@
         return createInitialDB();
       }
 
+      function getToken() {
+        try { return localStorage.getItem(TOKEN_KEY) || ""; }
+        catch (e) { return ""; }
+      }
+
+      function setToken(token) {
+        try {
+          if (token) localStorage.setItem(TOKEN_KEY, token);
+          else localStorage.removeItem(TOKEN_KEY);
+        } catch (e) { /* ignore */ }
+      }
+
+      let stateSyncTimer = null;
+      function scheduleStateSync() {
+        const token = getToken();
+        if (!token) return;
+        if (stateSyncTimer) window.clearTimeout(stateSyncTimer);
+        stateSyncTimer = window.setTimeout(async () => {
+          try {
+            await fetch(`${API_BASE}/api/state`, {
+              method: "POST",
+              headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+              body: JSON.stringify({ years: db.years })
+            });
+          } catch (e) { /* 离线时先存本地, 下次保存再同步 */ }
+        }, 1000);
+      }
+
+      async function pullRemoteState() {
+        const token = getToken();
+        if (!token) return false;
+        try {
+          const resp = await fetch(`${API_BASE}/api/state`, {
+            headers: { Authorization: `Bearer ${token}` }
+          });
+          if (!resp.ok) return false;
+          const data = await resp.json();
+          if (data && data.years && typeof data.years === "object") {
+            db.years = data.years;
+            if (!db.years[CURRENT_YEAR]) {
+              db.years[CURRENT_YEAR] = {
+                title: `${CURRENT_YEAR} · 我们的星光之年`,
+                summary: `记录 ${CURRENT_YEAR} 年一起点亮的每一颗星光与心愿。`,
+                stars: [],
+                wishes: []
+              };
+            }
+            try { localStorage.setItem(DB_KEY, JSON.stringify(db)); } catch (e) { /* ignore */ }
+            return true;
+          }
+        } catch (e) { /* 网络失败用本地数据 */ }
+        return false;
+      }
+
       function saveDB() {
         try { localStorage.setItem(DB_KEY, JSON.stringify(db)); }
         catch (e) { /* ignore */ }
+        scheduleStateSync();
       }
 
       function getDeviceUser() {
@@ -1937,11 +2006,8 @@
       }
 
       let db = loadDB();
-      let currentUser = getDeviceUser();
-      if (currentUser && !db.accounts[currentUser]) {
-        currentUser = "";
-        setDeviceUser("");
-      }
+      let currentUser = getToken() ? getDeviceUser() : "";
+      if (!currentUser) setDeviceUser("");
 
       let visitorIP = "local-device";
       let activeView = "tree";
@@ -3540,6 +3606,7 @@
 
         regTab.classList.toggle("is-active", mode === "register");
         logTab.classList.toggle("is-active", mode !== "register");
+        document.getElementById("auth-invite-wrap").classList.toggle("hidden", mode !== "register");
         if (mode === "register") {
           passLbl.textContent = "自己设置一个专属密码";
           submitBtn.textContent = "确认登记，进入星空";
@@ -3626,10 +3693,11 @@
       document.getElementById("tab-register").addEventListener("click", () => setAuthMode("register"));
       document.getElementById("tab-login").addEventListener("click", () => setAuthMode("login"));
 
-      document.getElementById("auth-form").addEventListener("submit", (e) => {
+      document.getElementById("auth-form").addEventListener("submit", async (e) => {
         e.preventDefault();
         const name = document.getElementById("auth-name").value.trim();
         const password = document.getElementById("auth-password").value.trim();
+        const invite = document.getElementById("auth-invite").value.trim();
 
         if (!name || name.length < 2) {
           showAuthError("请输入你的真实姓名（至少 2 个字）");
@@ -3639,52 +3707,43 @@
           showAuthError("密码请至少设置 3 位，方便下次回来登录");
           return;
         }
-
-        const bound = getDeviceUser();
-        if (bound && bound !== name) {
-          showAuthError(`本设备已专属绑定给「${bound}」，每台设备仅限登录一个账号。`);
+        if (authMode === "register" && !invite) {
+          showAuthError("请输入邀请码，没有的话向柳政宇要一个");
           return;
         }
 
-        if (authMode === "register") {
-          const ipOwner = db.ipRegistry && db.ipRegistry[visitorIP];
-          if (ipOwner && ipOwner !== name) {
-            showAuthError(`IP 锁提示：当前网络 IP (${visitorIP}) 已注册过「${ipOwner}」，一个 IP 仅限注册一个账号。请切到登录页使用原账号。`);
+        const submitBtn = document.getElementById("auth-submit-btn");
+        submitBtn.disabled = true;
+        try {
+          const resp = await fetch(`${API_BASE}/api/${authMode === "register" ? "register" : "login"}`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(authMode === "register" ? { name, password, invite } : { name, password })
+          });
+          const data = await resp.json().catch(() => ({}));
+          if (!resp.ok || !data.token) {
+            showAuthError(data.error || "服务器开小差了，请稍后再试");
             return;
           }
-          if (db.accounts[name]) {
-            showAuthError(`「${name}」已经登记过啦，请切到「已有名字（登录）」输入密码进入。`);
-            return;
+          setToken(data.token);
+          if (!db.accounts[name]) {
+            db.accounts[name] = { name, note: "", createdAt: formatNow() };
           }
-          db.accounts[name] = {
-            name,
-            password,
-            note: "",
-            ip: visitorIP,
-            createdAt: formatNow()
-          };
-          db.ipRegistry[visitorIP] = name;
-          saveDB();
-        } else {
-          const acc = db.accounts[name];
-          if (!acc) {
-            showAuthError(`还没有找到「${name}」的登记记录，请先切换到「首次登记（注册）」。`);
-            return;
-          }
-          if (acc.password !== password) {
-            showAuthError("密码不对哦，请再试一次。");
-            return;
-          }
+          currentUser = name;
+          setDeviceUser(name);
+          const pulled = await pullRemoteState();
+          if (!pulled) scheduleStateSync();
+          document.getElementById("auth-modal").classList.remove("open");
+          syncBodyScrollLock();
+          document.getElementById("auth-form").reset();
+          renderUI();
+          if (!bgmPlaying) startBGM();
+          playTreeIntroTransition(name, `🌟 欢迎你，${name}！快去点亮属于你的星光吧`);
+        } catch (err) {
+          showAuthError("网络连接失败，请检查网络后重试");
+        } finally {
+          submitBtn.disabled = false;
         }
-
-        currentUser = name;
-        setDeviceUser(name);
-        document.getElementById("auth-modal").classList.remove("open");
-        syncBodyScrollLock();
-        document.getElementById("auth-form").reset();
-        renderUI();
-        if (!bgmPlaying) startBGM();
-        playTreeIntroTransition(name, `🌟 欢迎你，${name}！快去点亮属于你的星光吧`);
       });
 
       document.querySelectorAll(".nav-btn").forEach((btn) => {
@@ -3762,17 +3821,14 @@
       });
 
       document.getElementById("btn-demo-unbind").addEventListener("click", () => {
-        if (db.ipRegistry && db.ipRegistry[visitorIP]) {
-          delete db.ipRegistry[visitorIP];
-          saveDB();
-        }
         currentUser = "";
         setDeviceUser("");
+        setToken("");
         document.getElementById("account-modal").classList.remove("open");
         syncBodyScrollLock();
         renderUI();
         openAuthModal();
-        showToast("已解除本设备与当前 IP 锁定，可测试新朋友注册");
+        showToast("已退出登录");
       });
 
       document.getElementById("star-roster-list").addEventListener("click", (e) => {
@@ -3984,6 +4040,7 @@
         updateCountdowns();
         window.setInterval(updateCountdowns, 1000);
         renderUI();
+        if (currentUser) pullRemoteState().then((ok) => { if (ok) renderUI(); });
         if (rafId) cancelAnimationFrame(rafId);
         rafId = requestAnimationFrame(mainLoop);
       });
