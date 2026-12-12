@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500&family=Noto+Serif+SC:wght@500;600;700&display=swap" rel="stylesheet" />
-  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdn.bootcdn.net/ajax/libs/tailwindcss/3.4.17/tailwind.min.js"></script>
   <script>
     tailwind.config = {
       theme: {
@@ -29,9 +29,9 @@
       }
     };
   </script>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.3/dist/confetti.browser.min.js"></script>
+  <script src="https://cdn.bootcdn.net/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdn.bootcdn.net/ajax/libs/lucide/0.460.0/umd/lucide.min.js"></script>
+  <script src="https://cdn.bootcdn.net/ajax/libs/canvas-confetti/1.9.3/confetti.browser.min.js"></script>
   <style>
     :root {
       --ink: #070b16;
@@ -681,7 +681,7 @@
     .modal-card {
       transform: translateY(22px) scale(0.95);
       transition: transform 0.55s var(--spring);
-      max-height: 90vh;
+      max-height: calc(100dvh - 28px);
       overflow-y: auto;
     }
     .modal-backdrop.open .modal-card {
@@ -701,6 +701,16 @@
       background: linear-gradient(180deg, rgba(20, 27, 48, 0.75) 0%, rgba(10, 14, 28, 0.8) 100%);
       border: 1px solid rgba(235, 205, 146, 0.22);
       box-shadow: 0 40px 100px -30px rgba(0, 0, 0, 0.9), inset 0 1px 0 rgba(255, 244, 220, 0.08);
+    }
+
+    @media (max-height: 780px) {
+      .invite-card { padding-top: 22px !important; padding-bottom: 22px !important; }
+      .invite-card .rise-1.relative { margin-bottom: 12px !important; }
+      #splash-title { font-size: 20px !important; margin-bottom: 12px !important; }
+      .invite-card .ornament-rule { margin-bottom: 12px !important; }
+      .invite-card p.font-serifcn { line-height: 1.75 !important; margin-bottom: 18px !important; }
+      #btn-enter-site { padding-top: 12px !important; padding-bottom: 12px !important; }
+      .invite-card .rise-5 { margin-top: 14px !important; }
     }
     .invite-card::after {
       content: "";
@@ -842,7 +852,7 @@
        OPENING SPLASH CURTAIN
   ========================================================== -->
   <div id="splash-overlay" class="modal-backdrop open" role="dialog" aria-modal="true" aria-labelledby="splash-title">
-    <div class="modal-card invite-card rounded-[30px] w-full max-w-lg px-6 py-9 sm:px-12 sm:py-12 text-center overflow-hidden">
+    <div class="modal-card invite-card rounded-[30px] w-full max-w-lg px-6 py-7 sm:px-12 sm:py-12 text-center">
       <div class="invite-halo" aria-hidden="true"></div>
 
       <div class="rise rise-1 relative mx-auto mb-6 w-14 h-14 flex items-center justify-center">
